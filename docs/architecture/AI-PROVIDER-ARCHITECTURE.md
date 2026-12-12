@@ -1,0 +1,7 @@
+# AI provider architecture proposal
+
+No AI integration exists in current `package.json`, `app.js` or `server.js`. All below is planned. A server-side gateway owns `ProviderAdapter` contracts for text/storyboard, still-image/part generation, TTS, speech alignment and optional vision QC. Candidate adapters: OpenAI, Gemini, cloud TTS, Ollama, ComfyUI and local TTS. Capability registry records task, model, locale, format, expected latency, unit price and health; model routing considers capability, budget, privacy and user preference. No provider name appears in scene/business contracts.
+
+Request flow: validate project permission → estimate maximum cost → reserve budget → select provider → bounded execution with timeout/rate limit → record usage and actual cost → validate artifact → retry/fallback only if policy permits → reconcile reservation. Deny when limit is exceeded; never silently bill another provider. Secrets stay outside static server root and client bundle, encrypted or managed via OS/deployment secret store with least privilege. Log redacted IDs and hashes, not API keys or raw private media.
+
+Local provider costs include electricity/hardware amortization in reporting when measured, while paid API spend remains separate. A budget policy uses per-clip 20 THB target, per-day cap, max retry count and human override. Provider availability/price must be checked at implementation time; no current price or throughput is assumed.
