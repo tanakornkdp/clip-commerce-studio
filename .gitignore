@@ -1,2 +1,14 @@
 node_modules/
 *.log
+
+# Local renders, caches and credentials
+/output/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.sqlite*
+/data/

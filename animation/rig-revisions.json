@@ -1,0 +1,25 @@
+{
+  "67": {
+    "sourceBones": 52,
+    "body": 22,
+    "fingers": 30,
+    "sockets": 2,
+    "faceKeys": 43,
+    "revision": "67",
+    "sourceHash": "f79590fab8cab6fddd5a969a1f09d0c18b6282703553ec8d82464acd1feb7b84",
+    "file": "yung-web-67-55a3772ac6256c86.glb",
+    "motions": "yung-motions-51-a34df782de52330e.glb"
+  },
+  "68": {
+    "sourceBones": 52,
+    "body": 22,
+    "fingers": 30,
+    "sockets": 2,
+    "faceKeys": 43,
+    "hairVertices": 76962,
+    "revision": "68",
+    "sourceHash": "4a0336bf61732b2210f7f77ac0784fb720cccb0afb0a394fc8d3cbbdcce81258",
+    "file": "yung-web-68-93c5bfc54fa67c99.glb",
+    "motions": "yung-motions-51-a34df782de52330e.glb"
+  }
+}

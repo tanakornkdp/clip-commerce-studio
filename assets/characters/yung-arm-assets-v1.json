@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "characterId": "yung",
+  "view": "front",
+  "status": "draft-awaiting-rig-fit",
+  "sourceReference": "yung-front-approved-candidate-v1.jpg",
+  "parts": [
+    {
+      "id": "yung-right-upper-arm",
+      "version": 1,
+      "file": "yung-right-upper-arm-v1.png",
+      "parentJoint": "rightShoulder",
+      "childJoint": "rightElbow"
+    },
+    {
+      "id": "yung-right-forearm",
+      "version": 1,
+      "file": "yung-right-forearm-v1.png",
+      "parentJoint": "rightElbow",
+      "childJoint": "rightWrist"
+    },
+    {
+      "id": "yung-right-hand-open",
+      "version": 1,
+      "file": "yung-right-hand-open-v1.png",
+      "parentJoint": "rightWrist",
+      "attachmentPoint": "rightPalm"
+    }
+  ],
+  "leftSide": {
+    "reuse": "mirror the corresponding right-side part on the X axis at render time",
+    "watch": "separate accessory required on the character's left wrist"
+  },
+  "validationNeeded": [
+    "trim transparent padding",
+    "fit relative scale to torso",
+    "set shoulder, elbow, and wrist pivots",
+    "check sleeve overlap and skin seams at extreme rotations"
+  ]
+}

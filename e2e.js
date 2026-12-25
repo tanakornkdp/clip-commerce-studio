@@ -1,11 +1,15 @@
 const assert = require('node:assert/strict');
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const path = require('node:path');
+const { chromium } = require('playwright-core');
+const { createServer } = require('./server.js');
 
 (async () => {
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
+  const server = createServer(); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    await page.goto('http://127.0.0.1:8767/');
+    await page.goto(origin + '/');
     await page.evaluate(() => { localStorage.clear(); indexedDB.deleteDatabase('clip-commerce-studio'); });
     await page.reload();
     assert.match(await page.getByRole('heading', { level: 1 }).innerText(), /สำรวจความต้องการ/);
@@ -29,23 +33,14 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await page.getByRole('link', { name: /คลิปของฉัน/ }).click();
     await page.getByRole('heading', { name: 'คลิปของฉัน', exact: true }).waitFor();
     await page.locator('#clip-offer').selectOption({ index: 1 });
-    const videoBase64 = await page.evaluate(async () => {
-      const canvas = document.createElement('canvas'); canvas.width = 90; canvas.height = 160;
-      const context = canvas.getContext('2d');
-      const draw = setInterval(() => { context.fillStyle = '#2c5b39'; context.fillRect(0, 0, 90, 160); }, 50);
-      const recorder = new MediaRecorder(canvas.captureStream(15), { mimeType: 'video/webm' });
-      const chunks = []; recorder.ondataavailable = event => chunks.push(event.data);
-      const done = new Promise(resolve => { recorder.onstop = async () => { const blob = new Blob(chunks, { type: 'video/webm' }); const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.readAsDataURL(blob); }; });
-      recorder.start(); await new Promise(resolve => setTimeout(resolve, 1200)); recorder.stop(); clearInterval(draw); return done;
-    });
-    await page.locator('#clip-file').setInputFiles({ name: 'review.webm', mimeType: 'video/webm', buffer: Buffer.from(videoBase64, 'base64') });
+    await page.locator('#clip-file').setInputFiles(path.join(__dirname, 'tests/fixtures/flower.webm'));
     await page.getByRole('button', { name: 'บันทึกคลิป' }).click();
     await page.waitForTimeout(1000);
     console.log('Clip upload feedback:', await page.locator('#toast').innerText());
-    await page.getByText('review.webm').waitFor();
+    await page.getByText('flower.webm').waitFor();
     const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    await mobile.goto('http://127.0.0.1:8767/');
+    await mobile.goto(origin + '/');
     assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false);
     console.log('PASS: Google Trends CSV → affiliate offer comparison → product selection → video upload; mobile no horizontal overflow');
-  } finally { await browser.close(); }
+  } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 })().catch(error => { console.error(error); process.exit(1); });

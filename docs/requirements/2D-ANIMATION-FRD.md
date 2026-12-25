@@ -1,4 +1,6 @@
-# 2D animation functional requirements
+# 2.5D skeletal animation functional requirements
+
+> Legacy filename retained for existing references. These are target requirements, not implemented functions.
 
 Status: target specification, not current implementation. IDs support test traceability.
 
@@ -18,10 +20,17 @@ Status: target specification, not current implementation. IDs support test trace
 | FR-12 | Revision loop stops on max attempts or budget and returns failing report to user | retry/budget test |
 | FR-13 | Product research/import/select/upload journey remains intact | existing `e2e.js` regression |
 | FR-14 | Asset and scene history lock exact versions for each episode and allow rerender of changed scenes only | history/render-cache test |
+| FR-15 | Scene objects, characters, props and background planes use explicit X/Y/Z positions and stable depth/alpha ordering | occlusion and Z-sort fixtures |
+| FR-16 | Multi-layer static backgrounds and foregrounds move at depth-dependent rates under parallax camera motion | parallax frame comparison |
+| FR-17 | Orthographic and perspective cameras support keyed pan, tilt, dolly, zoom and focus; perspective shots require compatible multi-view character art | camera projection/view-switch test |
+| FR-18 | Character parts support bound mesh vertices and deterministic deformation without stretching the whole character | weighted-vertex pose test |
+| FR-19 | Dynamic lights, fire glow, cast/contact shadows and optional DoF are independent keyed scene controls | light/shadow/focal-plane frame tests |
+| FR-20 | AI Director can set depth, camera projection/motion, lights/shadows, mesh-safe joint/IK targets, props and effects only through validated tools | tool schema/permission tests |
+| FR-21 | 2.5D module loads only through a separate route/flag and leaves Product Video state, API and clip flow unchanged | legacy E2E + route isolation test |
 
 ## Screens and flow
 
-Proposed sequence: dashboard → project → content type → story/storyboard → character/style bible → asset approval → scene/timeline → voice/subtitle → preview/QC/cost → render queue → approval/export/publish. These are proposed screens; current UI has only five research/clip routes (`index.html:15-23`). AI Director Chat may propose edits but must use the same revision API and permission checks as the editor. Channel settings are shared with future Product Video Engine.
+Proposed sequence: dashboard → project → content type → story/storyboard → character/style bible → asset approval → **2.5D scene, depth and camera editor** → timeline → lighting/shadow/DoF controls → voice/subtitle → preview/QC/cost → render queue → approval/export/publish. These are proposed screens; current UI has six research/clip/key-setting routes (`index.html:15-24`). AI Director Chat may propose edits but must use the same revision API and permission checks as the editor. Channel settings are shared with future Product Video Engine.
 
 ## Error behavior
 

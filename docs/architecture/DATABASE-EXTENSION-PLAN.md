@@ -7,9 +7,9 @@ Current storage is browser `localStorage` (`app.js:1-12`) and IndexedDB `clips` 
 | users, roles, memberships | user→project scoped role; introduce only when multi-user access approved |
 | projects, channels, episodes | project owns episodes/channels; immutable episode revisions |
 | trends, offers, selected_offers | source+external ID/import hash; price/rate/provenance timestamp; selected offer FK |
-| media_assets, asset_versions, asset_dependencies | stable asset ID + version unique; SHA-256 immutable; dependency FK; approval/license |
-| style_bibles, rigs, animations | versioned character/style/rig contracts |
-| scenes, scene_revisions, episode_manifests | JSON schema version, revision parent, pinned asset and engine versions |
+| media_assets, asset_versions, asset_dependencies | stable asset ID + version unique; SHA-256 immutable; dependency FK; approval/license, depth/view/mesh/mask metadata |
+| style_bibles, rigs, animations | versioned character/style/rig contracts plus compatible multi-view and mesh topology |
+| scenes, scene_revisions, episode_manifests | Scene JSON v2, revision parent, pinned asset/view/mesh/shader/renderer versions and seed |
 | jobs, render_artifacts, qc_reports | durable state machine, idempotency key, output hash/QC |
 | provider_usage, cost_ledger, tool_audit | per-request tokens/units/THB and actor/permission result |
 | approvals, publications | approval record before final render and publish; platform IDs/status |

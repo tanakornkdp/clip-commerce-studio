@@ -8,6 +8,7 @@ catch { state = structuredClone(initialState); }
 const app = document.getElementById('app');
 const toast = document.getElementById('toast');
 let clipUrls = [];
+let keyStatus = null;
 
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
 function esc(value) { return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]); }
@@ -22,7 +23,9 @@ function platformName(id) { return PLATFORM_LABELS[id] || id; }
 function platformBadge(id) { return `<span class="platform">${PLATFORM_ICONS[id] ? `<img src="assets/brands/${PLATFORM_ICONS[id]}.svg" alt="">` : ''}${esc(platformName(id))}</span>`; }
 function trendLink(keyword) { return `https://trends.google.com/trends/explore?date=today%2012-m&geo=TH&q=${encodeURIComponent(keyword)}`; }
 function selectedTrend() { return state.trends.find(item => item.id === state.activeTrend) || state.trends[0] || null; }
-function setRoute(route) { state.route = ['research', 'compare', 'saved', 'clips', 'sources'].includes(route) ? route : 'research'; save(); render(); document.getElementById('sidebar').classList.remove('open'); document.getElementById('scrim').classList.remove('open'); }
+function setRoute(route) { state.route = ['research', 'compare', 'saved', 'clips', 'animation', 'sources', 'settings'].includes(route) ? route : 'research'; save(); render(); if (state.route === 'settings') loadKeyStatus(); document.getElementById('sidebar').classList.remove('open'); document.getElementById('scrim').classList.remove('open'); }
+
+function renderAnimation() { return `<section class="animation-studio"><div class="animation-copy"><span class="eyebrow">2.5D Skeletal Animation Pilot</span><h1>ยุ้งทำได้ EP.01</h1><p>การก่อไฟสไตล์คนป่า · 15 วินาที · 30 FPS</p><p>ตัวละครประกอบจากชิ้นภาพ 10 ชนิดและแขนแบบ Mesh ต่อเนื่อง ขยับศีรษะ ไหล่ ศอก ข้อมือ สะโพก และเข่าผ่าน Joint Rig พร้อม IK ให้มือจับไม้และหัวพ่นไฟ เปลี่ยนอุปกรณ์ตามฉาก พร้อมกล้อง Parallax ควัน แสงไฟ และเงา</p><p class="animation-note">ชิ้นตัวละครเป็น Asset รุ่นทดลองจากภาพอ้างอิงยุ้ง ฉากและอุปกรณ์ยังเป็นภาพทดสอบ ต้องปรับรอยต่อและสัดส่วนก่อนผลิตตอนจริง</p><p><a href="/library" style="color:inherit;font-weight:700">คลังแอนิเมชัน 3D ↗</a></p><div class="animation-controls"><button id="animation-play" class="primary-button" type="button">เล่น Preview</button><button id="animation-export" type="button">ส่งออก MP4</button></div><input id="animation-frame" type="range" min="0" max="449" value="0" aria-label="เลื่อนเฟรม"><div id="animation-time">0.0 / 15.0 วินาที</div><p id="animation-render-status" role="status"></p></div><div class="animation-view"><canvas id="animation-canvas" width="360" height="640" aria-label="ภาพตัวอย่างแอนิเมชัน"></canvas><div id="animation-caption"></div></div></section>`; }
 
 function csvRows(text) {
   const rows = []; let row = []; let cell = ''; let quoted = false;
@@ -159,14 +162,58 @@ function renderSources() {
       <div class="stack"><div class="notice success"><strong>ช่องทางของคุณ</strong><br>TikTok Shop และ Shopee สมัคร Affiliate แล้วตามข้อมูลที่คุณแจ้ง · ยังต้องตรวจสิทธิ์ API ของแต่ละบัญชี<br>Lazada ยังไม่ระบุว่ามีบัญชี Affiliate</div><section class="panel"><div class="panel-head"><h2>สถานะการเชื่อมอัตโนมัติ</h2></div><div class="panel-body"><ul class="callout-list"><li><b>Google Trends:</b> ใช้ CSV จริงได้ตอนนี้; API ยังต้องได้รับสิทธิ์ alpha</li><li><b>TikTok Shop:</b> ต้องอนุญาตแอปและสิทธิ์ข้อมูล Creator/Affiliate</li><li><b>Shopee:</b> ต้องขอ Affiliate Open API และใช้สิทธิ์ของบัญชี</li><li><b>Lazada:</b> ต้องมีบัญชี Affiliate และตรวจการเข้าถึง API</li></ul></div></section><section class="panel"><div class="panel-head"><h2>ตัวอย่างรูปแบบ CSV</h2></div><div class="panel-body"><button class="button" data-action="download-template">ดาวน์โหลดแม่แบบสินค้า CSV</button><p style="font-size:11px;color:var(--muted)">แม่แบบมีเฉพาะหัวตาราง ไม่มีข้อมูลหรือค่าคอมสมมติ</p></div></section></div></div>`;
 }
 
+function renderSettings() {
+  const cards = [ ['openai', 'OpenAI'], ['gemini', 'Gemini'] ].map(([id, name]) => {
+    const status = keyStatus?.providers?.[id];
+    const label = status ? (status.configured ? 'ตั้งค่าแล้ว' : 'ยังไม่ตั้งค่า') : 'กำลังตรวจสอบ';
+    const checked = status?.lastCheck ? (status.lastCheck.ok ? ' · ตรวจการเชื่อมต่อผ่าน' : ' · ตรวจการเชื่อมต่อไม่ผ่าน') : '';
+    return `<section class="panel key-card"><div class="panel-head"><h2>${name}</h2><span class="tag ${status?.configured ? '' : 'amber'}" id="key-status-${id}">${name}: ${label}${checked}</span></div><div class="panel-body"><div class="field"><label for="key-${id}">${name} API key</label><input id="key-${id}" class="input" type="password" autocomplete="off" spellcheck="false" placeholder="วาง API key ของคุณ" aria-describedby="key-help-${id}"><small id="key-help-${id}">คีย์จะถูกส่งไปยังเซิร์ฟเวอร์ในเครื่องเท่านั้นเมื่อกดบันทึก</small></div><div class="key-actions"><button class="button primary" data-action="save-key" data-provider="${id}">บันทึก ${name} key</button><button class="button" data-action="test-key" data-provider="${id}" ${status?.configured ? '' : 'disabled'}>ตรวจการเชื่อมต่อ ${name}</button><button class="button" data-action="remove-key" data-provider="${id}" ${status?.configured ? '' : 'disabled'}>ลบ ${name} key</button></div></div></section>`;
+  }).join('');
+  return `${header('ตั้งค่า API ของ AI','ใช้คีย์ของคุณเองสำหรับบริการ AI ที่จะเชื่อมเข้าระบบ')}
+    <div class="notice"><strong>คีย์อยู่เฉพาะระหว่างเปิดแอป:</strong> ระบบเก็บไว้ในหน่วยความจำของเซิร์ฟเวอร์ในเครื่อง ไม่บันทึกลงเบราว์เซอร์หรือไฟล์ เมื่อปิดเซิร์ฟเวอร์ต้องกรอกใหม่ การเพิ่มคีย์ยังไม่เปิดฟังก์ชันสร้างวิดีโอ AI</div>
+    <div class="key-grid">${cards}</div><p class="key-note">ปุ่มตรวจการเชื่อมต่อจะส่งคีย์ไปยังบริการ OpenAI หรือ Gemini โดยตรงผ่านเซิร์ฟเวอร์ในเครื่อง เพื่อขอรายการโมเดล ไม่มีคำสั่งสร้างเนื้อหาในขั้นนี้</p>`;
+}
+
+async function loadKeyStatus() {
+  try {
+    const response = await fetch('/api/keys/status', { cache: 'no-store' });
+    if (!response.ok) throw new Error();
+    keyStatus = await response.json();
+    if (state.route === 'settings') render();
+  } catch { if (state.route === 'settings') notify('อ่านสถานะ API key ไม่สำเร็จ'); }
+}
+
+async function changeKey(action, provider) {
+  if (!['openai', 'gemini'].includes(provider)) return;
+  const names = { openai: 'OpenAI', gemini: 'Gemini' };
+  const input = document.getElementById(`key-${provider}`);
+  let path = `/api/keys/${provider}`;
+  let options = {};
+  if (action === 'save-key') {
+    const key = input?.value || '';
+    if (key.length < 8 || key.length > 512 || key.trim() !== key) return notify('กรุณากรอก API key ที่ถูกต้อง');
+    options = { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) };
+  } else if (action === 'test-key') { path += '/test'; options = { method: 'POST' }; }
+  else if (action === 'remove-key') options = { method: 'DELETE' };
+  else return;
+  try {
+    const response = await fetch(path, options);
+    if (!response.ok) throw new Error(action === 'test-key' ? 'ตรวจการเชื่อมต่อไม่ผ่าน กรุณาตรวจคีย์และอินเทอร์เน็ต' : 'ดำเนินการกับคีย์ไม่สำเร็จ');
+    if (input) input.value = '';
+    await loadKeyStatus();
+    notify(action === 'save-key' ? `บันทึก ${names[provider]} key สำหรับรอบนี้แล้ว` : action === 'remove-key' ? `ลบ ${names[provider]} key แล้ว` : `เชื่อมต่อ ${names[provider]} สำเร็จ`);
+  } catch (error) { if (input) input.value = ''; notify(error.message); await loadKeyStatus(); }
+}
+
 function render() {
   clipUrls.forEach(url => URL.revokeObjectURL(url)); clipUrls = [];
   const route = state.route;
-  document.getElementById('crumb').textContent = { research: 'สำรวจความต้องการ', compare: 'เทียบสินค้าค่าคอม', saved: 'สินค้าที่เลือก', clips: 'คลิปของฉัน', sources: 'แหล่งข้อมูล' }[route];
+  document.getElementById('crumb').textContent = { research: 'สำรวจความต้องการ', compare: 'เทียบสินค้าค่าคอม', saved: 'สินค้าที่เลือก', clips: 'คลิปของฉัน', animation: 'สตูดิโอ 2.5D', sources: 'แหล่งข้อมูล', settings: 'ตั้งค่า API ของ AI' }[route];
   document.querySelectorAll('[data-route]').forEach(link => link.classList.toggle('active', link.dataset.route === route));
   document.getElementById('saved-count').textContent = String(state.selected.length);
-  app.innerHTML = { research: renderResearch, compare: renderCompare, saved: renderSaved, clips: renderClips, sources: renderSources }[route]();
+  app.innerHTML = { research: renderResearch, compare: renderCompare, saved: renderSaved, clips: renderClips, animation: renderAnimation, sources: renderSources, settings: renderSettings }[route]();
   if (route === 'clips') showClips();
+  if (route === 'animation') import('/animation/studio.mjs').then(module => module.mount(app)).catch(() => notify('เปิดสตูดิโอ 2.5D ไม่สำเร็จ'));
 }
 
 function openDatabase() {
@@ -213,6 +260,7 @@ async function showClips() {
 }
 
 async function handleAction(action, element) {
+  if (['save-key', 'test-key', 'remove-key'].includes(action)) return changeKey(action, element.dataset.provider);
   if (action === 'go-sources') { location.hash = 'sources'; return; }
   if (action === 'go-compare' || action === 'compare-trend') { location.hash = 'compare'; return; }
   if (action === 'select') { if (!state.selected.includes(element.dataset.id)) state.selected.push(element.dataset.id); save(); render(); notify('เลือกสินค้าไว้ทำคลิปแล้ว'); return; }
@@ -256,3 +304,6 @@ document.getElementById('menu-button').addEventListener('click', () => { documen
 document.getElementById('scrim').addEventListener('click', () => { document.getElementById('sidebar').classList.remove('open'); document.getElementById('scrim').classList.remove('open'); });
 window.addEventListener('hashchange', () => setRoute(location.hash.slice(1)));
 setRoute(location.hash.slice(1) || state.route);
+
+
+
