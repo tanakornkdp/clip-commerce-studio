@@ -25,9 +25,12 @@ async function main() {
       const child = spawn(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-framerate', '30', '-i', path.join(temp, 'frame-%04d.png'), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output], { stdio: 'ignore' });
       child.on('error', reject); child.on('exit', code => code === 0 ? resolve() : reject(new Error(`FFmpeg exited ${code}`)));
     });
+    const frames = (await fs.readdir(temp)).filter(name => name.endsWith('.png'));
+    await Promise.all(frames.map(name => fs.rm(path.join(temp, name), { force: true })));
     process.send?.({ done: true, output, temp });
   } catch (error) {
-    process.send?.({ error: error.message, temp });
+    await fs.rm(temp, { recursive: true, force: true }).catch(() => {});
+    process.send?.({ error: error.message });
   } finally { await browser?.close().catch(() => {}); }
 }
 main();

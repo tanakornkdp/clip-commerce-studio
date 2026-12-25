@@ -64,7 +64,7 @@ function publicFile(pathname) {
   return null;
 }
 
-function createServer({ providerFetch = globalThis.fetch } = {}) {
+function createServer({ providerFetch = globalThis.fetch, forkWorker = fork } = {}) {
   const keys = { openai: null, gemini: null };
   const lastCheck = { openai: null, gemini: null };
   const renderJobs = new Map();
@@ -85,16 +85,22 @@ function createServer({ providerFetch = globalThis.fetch } = {}) {
       if (req.method !== 'GET' && req.headers.origin !== origin) return json(res, 403, { error: 'Forbidden' });
       if (pathname === '/api/animation/render' && req.method === 'POST') {
         if ([...renderJobs.values()].some(job => job.status === 'running')) return json(res, 409, { error: 'Render already running' });
+        // Keep only the latest render on disk.
+        for (const [oldId, old] of renderJobs) {
+          if (old.temp) fs.rm(old.temp, { recursive: true, force: true }, () => {});
+          renderJobs.delete(oldId);
+        }
         const id = crypto.randomUUID();
         const job = { id, status: 'running', progress: 0 };
         renderJobs.set(id, job);
-        const worker = fork(path.join(root, 'animation/export-worker.cjs'), [], { env: { ...process.env, RENDER_ORIGIN: origin }, silent: true });
+        const worker = forkWorker(path.join(root, 'animation/export-worker.cjs'), [], { env: { ...process.env, RENDER_ORIGIN: origin }, silent: true });
         worker.on('message', message => {
           if (message.progress !== undefined) job.progress = message.progress;
           if (message.done) { job.status = 'done'; job.progress = 100; job.output = message.output; job.temp = message.temp; }
           if (message.error) { job.status = 'failed'; job.error = message.error; job.temp = message.temp; }
         });
         worker.on('exit', code => { if (job.status === 'running') { job.status = 'failed'; job.error = `Render process exited ${code}`; } });
+        worker.on('error', error => { job.status = 'failed'; job.error = error.message; });
         return json(res, 202, { id, status: job.status });
       }
       const renderMatch = /^\/api\/animation\/render\/([0-9a-f-]+)(\/download)?$/.exec(pathname);
@@ -103,9 +109,17 @@ function createServer({ providerFetch = globalThis.fetch } = {}) {
         if (!job) return json(res, 404, { error: 'Render not found' });
         if (!renderMatch[2]) return json(res, 200, { id: job.id, status: job.status, progress: job.progress, error: job.error });
         if (job.status !== 'done') return json(res, 409, { error: 'Render not ready' });
-        res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Disposition': 'attachment; filename="yung-ep01-pilot.mp4"', 'Cache-Control': 'no-store' });
-        return fs.createReadStream(job.output).pipe(res);
+        const stream = fs.createReadStream(job.output);
+        stream.once('error', () => { if (res.headersSent) res.destroy(); else json(res, 404, { error: 'Render file unavailable' }); });
+        stream.once('open', () => {
+          res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Disposition': 'attachment; filename="yung-ep01-pilot.mp4"', 'Cache-Control': 'no-store' });
+          stream.pipe(res);
+        });
+        res.once('close', () => stream.destroy());
+        return;
       }
+      // API keys are managed only from the machine running the server, even in LAN mode.
+      if (pathname.startsWith('/api/keys/') && !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) return json(res, 403, { error: 'Forbidden' });
       if (pathname === '/api/keys/status') {
         if (req.method !== 'GET') return json(res, 405, { error: 'Method not allowed' });
         return json(res, 200, { providers: Object.fromEntries(Object.keys(providers).map(id => [id, { configured: Boolean(keys[id]), lastCheck: lastCheck[id] }])) });

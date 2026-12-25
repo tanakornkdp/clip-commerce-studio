@@ -10,7 +10,22 @@ const toast = document.getElementById('toast');
 let clipUrls = [];
 let keyStatus = null;
 
-function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); return true; }
+  catch { notify('บันทึกลงเบราว์เซอร์ไม่สำเร็จ พื้นที่อาจเต็ม ข้อมูลล่าสุดจะหายเมื่อปิดหน้า'); return false; }
+}
+// Re-importing the same item updates it and keeps its id, so selections and clips stay linked.
+function mergeBy(list, items, keyOf) {
+  let added = 0, updated = 0;
+  for (const item of items) {
+    const at = list.findIndex(existing => keyOf(existing) === keyOf(item));
+    if (at < 0) { list.push(item); added++; }
+    else { list[at] = { ...item, id: list[at].id }; updated++; }
+  }
+  return { added, updated };
+}
+const offerKey = offer => `${offer.platform}|${offer.url}`;
+const trendKey = trend => trend.name.toLowerCase();
 function esc(value) { return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]); }
 function formatNumber(value) { return new Intl.NumberFormat('th-TH', { maximumFractionDigits: 2 }).format(Number(value) || 0); }
 function money(value) { return `฿${formatNumber(value)}`; }
@@ -82,7 +97,8 @@ function readOffers(text) {
     const platform = normalizePlatform(headerValue(row, ['platform', 'แพลตฟอร์ม', 'ช่องทาง']));
     const title = headerValue(row, ['title', 'product_name', 'name', 'ชื่อสินค้า']).trim();
     const price = Number(String(headerValue(row, ['price', 'ราคา'])).replace(/[฿,\s]/g, ''));
-    const rate = Number(String(headerValue(row, ['commission_rate', 'commission', 'rate', 'ค่าคอม', 'เปอร์เซ็นต์ค่าคอม'])).replace(/[%\s]/g, ''));
+    const rawRate = String(headerValue(row, ['commission_rate', 'commission', 'rate', 'ค่าคอม', 'เปอร์เซ็นต์ค่าคอม'])).replace(/[%\s]/g, '');
+    const rate = rawRate === '' ? NaN : Number(rawRate);
     const url = headerValue(row, ['affiliate_url', 'product_url', 'url', 'link', 'ลิงก์']).trim();
     if (!platform || !title || !Number.isFinite(price) || price <= 0 || !Number.isFinite(rate) || rate < 0 || rate > 100 || !validHttps(url)) { skipped.push(index + 2); continue; }
     offers.push({ id: uid(), platform, title, price, rate, url,
@@ -119,7 +135,7 @@ function renderResearch() {
   return `${header('สำรวจความต้องการ','ดูการเปลี่ยนแปลงของความสนใจ ก่อนเลือกสินค้าที่จะทำคลิป',`<a class="button" href="https://trends.google.com/trends/explore?geo=TH" target="_blank" rel="noopener noreferrer">เปิด Google Trends ↗</a>`)}
     <div class="metrics"><div class="metric"><small>หัวข้อที่นำเข้า</small><strong>${state.trends.length}</strong></div><div class="metric"><small>ค่าล่าสุดของหัวข้อที่เลือก</small><strong>${latest ?? '—'}${latest === null ? '' : ' / 100'}</strong></div><div class="metric"><small>เปลี่ยนจากช่วงก่อน</small><strong>${latest === null ? '—' : `${latest - previous > 0 ? '+' : ''}${latest - previous}`}</strong></div></div>
     <div class="grid-2"><div class="stack"><section class="panel"><div class="panel-head"><h2>แนวโน้มการค้นหาในไทย</h2><small>ข้อมูลจากไฟล์ Google Trends ที่นำเข้า</small></div><div class="panel-body">${trend ? `<div class="topic-tabs">${state.trends.map(item => `<button class="topic-tab ${item.id === trend.id ? 'active' : ''}" data-trend="${esc(item.id)}">${esc(item.name)}</button>`).join('')}</div><div class="chart-wrap">${chartSvg(trend)}</div><div class="chart-hint"><span>0–100 คือดัชนีความสนใจสัมพัทธ์ ไม่ใช่จำนวนค้นหาหรือยอดขาย</span><span>${trend.points.length} ช่วงเวลา · นำเข้า ${dateLabel(trend.importedAt)}</span></div>` : `<div class="empty"><strong>ยังไม่มีข้อมูลแนวโน้ม</strong>เลือกคำค้นสินค้าใน Google Trends ประเทศไทย แล้วดาวน์โหลด CSV เพื่อนำเข้ากราฟจริง</div>`}</div></section>
-    ${trend ? `<section class="panel"><div class="panel-head"><h2>ตีความก่อนตัดสินใจ</h2></div><div class="panel-body"><div class="subpanel"><strong>${esc(trend.name)} · ${latest} / 100</strong><p>ค่าล่าสุด ${latest > previous ? 'สูงกว่า' : latest < previous ? 'ต่ำกว่า' : 'เท่ากับ'}ช่วงก่อน ${Math.abs(latest - previous)} จุด ตรวจหลายช่วงเวลาและเทียบราคากับค่าคอมก่อนเลือกสินค้า</p></div><div class="source-links"><a href="${trendLink(trend.name)}" target="_blank" rel="noopener noreferrer">ดูคำค้นนี้ใน Google Trends ↗</a><button class="button small" data-action="compare-trend">ดูสินค้าที่นำเข้า</button></div></div></section>` : ''}</div>
+    ${trend ? `<section class="panel"><div class="panel-head"><h2>ตีความก่อนตัดสินใจ</h2></div><div class="panel-body"><div class="subpanel"><strong>${esc(trend.name)} · ${latest} / 100</strong><p>ค่าล่าสุด ${latest > previous ? 'สูงกว่า' : latest < previous ? 'ต่ำกว่า' : 'เท่ากับ'}ช่วงก่อน ${Math.abs(latest - previous)} จุด ตรวจหลายช่วงเวลาและเทียบราคากับค่าคอมก่อนเลือกสินค้า</p></div><div class="source-links"><a href="${trendLink(trend.name)}" target="_blank" rel="noopener noreferrer">ดูคำค้นนี้ใน Google Trends ↗</a><button class="button small" data-action="compare-trend">ดูสินค้าที่นำเข้า</button><button class="button text small" data-action="delete-trend" data-id="${esc(trend.id)}">ลบหัวข้อนี้</button></div></div></section>` : ''}</div>
     <div class="stack"><section class="panel"><div class="panel-head"><h2>นำเข้าข้อมูล Google Trends</h2></div><div class="panel-body"><div class="field"><label for="trend-file">ไฟล์ CSV ที่ดาวน์โหลดจาก Google Trends</label><input id="trend-file" class="input" type="file" accept=".csv,text/csv"></div><button class="button primary" data-action="import-trend">นำเข้ากราฟ</button><p class="field" style="margin-top:12px"><small>รองรับกราฟรายวัน รายสัปดาห์ หรือรายเดือน พร้อมหลายคำค้นในไฟล์เดียว</small></p></div></section><div class="notice"><strong>ข้อมูลที่ต้องใช้ตัดสินใจ:</strong> ความสนใจในการค้นหาเป็นเพียงสัญญาณหนึ่ง ต้องดูสินค้าจริง ราคา ค่าคอม และเงื่อนไขบัญชีประกอบ</div></div></div>`;
 }
 
@@ -130,7 +146,7 @@ function filteredOffers() {
 }
 function offerCard(offer, compact = false) {
   const checked = state.selected.includes(offer.id); const commission = offer.price * offer.rate / 100;
-  return `<article class="product-card"><div><h3>${esc(offer.title)}</h3><p>${platformBadge(offer.platform)} · ${esc(offer.shop || 'ไม่ระบุร้าน')} · ${esc(offer.category || 'ไม่ระบุหมวดหมู่')}</p>${offer.description ? `<p class="product-description">${esc(offer.description)}</p>` : ''}<div class="details"><span>ราคา <b>${money(offer.price)}</b></span><span>ค่าคอม <b>${formatNumber(offer.rate)}%</b></span>${offer.rating ? `<span>คะแนน <b>${esc(offer.rating)}</b></span>` : ''}${offer.sold ? `<span>ยอดขาย <b>${esc(offer.sold)}</b></span>` : ''}${offer.stock ? `<span>สต็อก <b>${esc(offer.stock)}</b></span>` : ''}</div><p>แหล่งข้อมูล: ${esc(offer.source)} · ${offer.updatedAt ? `ข้อมูล ณ ${esc(offer.updatedAt)} · ` : ''}นำเข้า ${dateLabel(offer.importedAt)} · ${offer.verified ? 'คุณยืนยันค่าคอมแล้ว' : 'รอคุณตรวจค่าคอมในบัญชี'}</p></div><div class="right"><strong>${money(commission)}</strong><small>ค่าคอมประมาณต่อ 1 คำสั่งซื้อที่เข้าเงื่อนไข</small><div class="actions"><a class="button small" href="${esc(offer.url)}" target="_blank" rel="noopener noreferrer">ดูสินค้า ↗</a><button class="button small ${checked ? '' : 'primary'}" data-action="${checked ? 'unselect' : 'select'}" data-id="${esc(offer.id)}">${checked ? 'นำออก' : 'เลือกสินค้า'}</button></div>${compact ? `<div class="actions"><button class="button text small" data-action="upload-for" data-id="${esc(offer.id)}">อัปโหลดคลิปภายหลัง →</button></div>` : ''}</div></article>`;
+  return `<article class="product-card"><div><h3>${esc(offer.title)}</h3><p>${platformBadge(offer.platform)} · ${esc(offer.shop || 'ไม่ระบุร้าน')} · ${esc(offer.category || 'ไม่ระบุหมวดหมู่')}</p>${offer.description ? `<p class="product-description">${esc(offer.description)}</p>` : ''}<div class="details"><span>ราคา <b>${money(offer.price)}</b></span><span>ค่าคอม <b>${formatNumber(offer.rate)}%</b></span>${offer.rating ? `<span>คะแนน <b>${esc(offer.rating)}</b></span>` : ''}${offer.sold ? `<span>ยอดขาย <b>${esc(offer.sold)}</b></span>` : ''}${offer.stock ? `<span>สต็อก <b>${esc(offer.stock)}</b></span>` : ''}</div><p>แหล่งข้อมูล: ${esc(offer.source)} · ${offer.updatedAt ? `ข้อมูล ณ ${esc(offer.updatedAt)} · ` : ''}นำเข้า ${dateLabel(offer.importedAt)} · ${offer.verified ? 'คุณยืนยันค่าคอมแล้ว' : 'รอคุณตรวจค่าคอมในบัญชี'}</p></div><div class="right"><strong>${money(commission)}</strong><small>ค่าคอมประมาณต่อ 1 คำสั่งซื้อที่เข้าเงื่อนไข</small><div class="actions"><a class="button small" href="${esc(offer.url)}" target="_blank" rel="noopener noreferrer">ดูสินค้า ↗</a><button class="button small ${checked ? '' : 'primary'}" data-action="${checked ? 'unselect' : 'select'}" data-id="${esc(offer.id)}">${checked ? 'นำออก' : 'เลือกสินค้า'}</button><button class="button text small" data-action="delete-offer" data-id="${esc(offer.id)}">ลบสินค้า</button></div>${compact ? `<div class="actions"><button class="button text small" data-action="upload-for" data-id="${esc(offer.id)}">อัปโหลดคลิปภายหลัง →</button></div>` : ''}</div></article>`;
 }
 function renderCompare() {
   const offers = filteredOffers(); const trend = selectedTrend(); const matching = trend ? offers.filter(offer => offerMatchesTrend(offer, trend)).length : 0;
@@ -138,7 +154,10 @@ function renderCompare() {
     <div class="metrics"><div class="metric"><small>สินค้าที่นำเข้า</small><strong>${state.offers.length}</strong></div><div class="metric"><small>ตรงกับหัวข้อ ${trend ? esc(trend.name) : 'ที่เลือก'}</small><strong>${trend ? matching : '—'}</strong></div><div class="metric"><small>เลือกไว้ทำคลิป</small><strong>${state.selected.length}</strong></div></div>
     <div class="toolbar"><input id="offer-search" class="input" type="search" placeholder="ค้นหาสินค้า หมวดหมู่ หรือร้านค้า" value="${esc(state.query)}" aria-label="ค้นหาสินค้า"><select id="platform-filter" class="select" aria-label="กรองแพลตฟอร์ม"><option value="all" ${state.filter === 'all' ? 'selected' : ''}>ทุกแพลตฟอร์ม</option>${Object.entries(PLATFORM_LABELS).map(([id, label]) => `<option value="${id}" ${state.filter === id ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
     <div class="notice"><strong>ค่าคอมที่เห็นเป็นประมาณการ:</strong> ราคา × เปอร์เซ็นต์ที่นำเข้า ยอดจ่ายจริงขึ้นกับส่วนลด คำสั่งซื้อที่เข้าเงื่อนไข การคืนสินค้า และกติกา Affiliate ของแต่ละช่องทาง</div>
-    <div style="height:14px"></div>${offers.length ? `<section class="panel compare-table"><div class="panel-head"><h2>เปรียบเทียบตัวเลขข้างกัน</h2><small>${offers.length} รายการที่ตรงกับตัวกรอง</small></div><div class="panel-body"><table class="data-table"><thead><tr><th>สินค้า</th><th>แพลตฟอร์ม</th><th>ราคา</th><th>ค่าคอม</th><th>ประมาณต่อออเดอร์</th></tr></thead><tbody>${offers.map(offer => `<tr><td><span class="product-title">${esc(offer.title)}</span><span class="product-meta">${esc(offer.shop || offer.category || '')}</span></td><td>${platformBadge(offer.platform)}</td><td>${money(offer.price)}</td><td>${formatNumber(offer.rate)}%</td><td><strong>${money(offer.price * offer.rate / 100)}</strong></td></tr>`).join('')}</tbody></table></div></section><div style="height:14px"></div>${offers.map(offer => offerCard(offer)).join('')}` : `<div class="panel empty"><strong>${state.offers.length ? 'ไม่พบสินค้าที่ตรงกับตัวกรอง' : 'ยังไม่มีสินค้ามาเทียบ'}</strong>${state.offers.length ? 'ลองเปลี่ยนคำค้นหรือแพลตฟอร์ม' : 'นำเข้ารายการสินค้าจากบัญชี Affiliate ที่คุณมี แล้วระบบจะแสดงราคาและค่าคอมคู่กัน'}<br><button class="button primary" data-action="go-sources">ไปที่แหล่งข้อมูล</button></div>`}`;
+    <div id="compare-results">${compareResults(offers)}</div>`;
+}
+function compareResults(offers) {
+  return `<div style="height:14px"></div>${offers.length ? `<section class="panel compare-table"><div class="panel-head"><h2>เปรียบเทียบตัวเลขข้างกัน</h2><small>${offers.length} รายการที่ตรงกับตัวกรอง</small></div><div class="panel-body"><table class="data-table"><thead><tr><th>สินค้า</th><th>แพลตฟอร์ม</th><th>ราคา</th><th>ค่าคอม</th><th>ประมาณต่อออเดอร์</th></tr></thead><tbody>${offers.map(offer => `<tr><td><span class="product-title">${esc(offer.title)}</span><span class="product-meta">${esc(offer.shop || offer.category || '')}</span></td><td>${platformBadge(offer.platform)}</td><td>${money(offer.price)}</td><td>${formatNumber(offer.rate)}%</td><td><strong>${money(offer.price * offer.rate / 100)}</strong></td></tr>`).join('')}</tbody></table></div></section><div style="height:14px"></div>${offers.map(offer => offerCard(offer)).join('')}` : `<div class="panel empty"><strong>${state.offers.length ? 'ไม่พบสินค้าที่ตรงกับตัวกรอง' : 'ยังไม่มีสินค้ามาเทียบ'}</strong>${state.offers.length ? 'ลองเปลี่ยนคำค้นหรือแพลตฟอร์ม' : 'นำเข้ารายการสินค้าจากบัญชี Affiliate ที่คุณมี แล้วระบบจะแสดงราคาและค่าคอมคู่กัน'}<br><button class="button primary" data-action="go-sources">ไปที่แหล่งข้อมูล</button></div>`}`;
 }
 
 function renderSaved() {
@@ -177,6 +196,7 @@ function renderSettings() {
 async function loadKeyStatus() {
   try {
     const response = await fetch('/api/keys/status', { cache: 'no-store' });
+    if (response.status === 403) return notify('จัดการ API key ได้เฉพาะจากเครื่องที่รันเซิร์ฟเวอร์ (http://127.0.0.1)');
     if (!response.ok) throw new Error();
     keyStatus = await response.json();
     if (state.route === 'settings') render();
@@ -229,6 +249,11 @@ async function storeClip(clip) {
   try { await new Promise((resolve, reject) => { const tx = db.transaction('clips', 'readwrite'); tx.objectStore('clips').put(clip); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); }); }
   finally { db.close(); }
 }
+async function deleteClip(id) {
+  const db = await openDatabase();
+  try { await new Promise((resolve, reject) => { const tx = db.transaction('clips', 'readwrite'); tx.objectStore('clips').delete(id); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); }); }
+  finally { db.close(); }
+}
 function inspectVideo(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file); const video = document.createElement('video'); let settled = false;
@@ -254,7 +279,7 @@ async function showClips() {
     list.innerHTML = clips.length ? clips.map(clip => {
       const url = URL.createObjectURL(clip.blob); clipUrls.push(url);
       const offer = state.offers.find(item => item.id === clip.offerId);
-      return `<div class="clip-item"><video controls preload="metadata" src="${url}" aria-label="${esc(clip.fileName)}"></video><span class="clip-details"><strong>${esc(clip.fileName)}</strong><small>${esc(offer?.title || 'ไม่พบสินค้า')} · ${dateLabel(clip.createdAt)} · ${(clip.size / 1048576).toFixed(1)} MB</small></span><a class="button small" download="${esc(clip.fileName)}" href="${url}">ดาวน์โหลด</a></div>`;
+      return `<div class="clip-item"><video controls preload="metadata" src="${url}" aria-label="${esc(clip.fileName)}"></video><span class="clip-details"><strong>${esc(clip.fileName)}</strong><small>${esc(offer?.title || 'ไม่พบสินค้า')} · ${dateLabel(clip.createdAt)} · ${(clip.size / 1048576).toFixed(1)} MB</small></span><a class="button small" download="${esc(clip.fileName)}" href="${url}">ดาวน์โหลด</a><button class="button text small" data-action="delete-clip" data-id="${esc(clip.id)}">ลบ</button></div>`;
     }).join('') : `<div class="empty"><strong>ยังไม่มีคลิปที่อัปโหลด</strong>เลือกสินค้าแล้วอัปโหลดคลิปที่คุณสร้างจากที่อื่น</div>`;
   } catch { list.innerHTML = `<div class="empty warning">เบราว์เซอร์นี้ไม่อนุญาตให้เก็บไฟล์วิดีโอในเครื่อง</div>`; }
 }
@@ -266,14 +291,26 @@ async function handleAction(action, element) {
   if (action === 'select') { if (!state.selected.includes(element.dataset.id)) state.selected.push(element.dataset.id); save(); render(); notify('เลือกสินค้าไว้ทำคลิปแล้ว'); return; }
   if (action === 'unselect') { state.selected = state.selected.filter(id => id !== element.dataset.id); save(); render(); notify('นำสินค้าออกจากรายการแล้ว'); return; }
   if (action === 'upload-for') { location.hash = 'clips'; setTimeout(() => { const select = document.getElementById('clip-offer'); if (select) select.value = element.dataset.id; }, 0); return; }
+  if (action === 'delete-offer') {
+    if (!confirm('ลบสินค้านี้ออกจากรายการ?')) return;
+    state.offers = state.offers.filter(item => item.id !== element.dataset.id); state.selected = state.selected.filter(id => id !== element.dataset.id); save(); render(); return;
+  }
+  if (action === 'delete-trend') {
+    if (!confirm('ลบกราฟหัวข้อนี้?')) return;
+    state.trends = state.trends.filter(item => item.id !== element.dataset.id); state.activeTrend = state.trends[0]?.id ?? null; save(); render(); return;
+  }
+  if (action === 'delete-clip') {
+    if (!confirm('ลบคลิปนี้ออกจากเบราว์เซอร์? กู้คืนไม่ได้')) return;
+    try { await deleteClip(element.dataset.id); render(); } catch { notify('ลบคลิปไม่สำเร็จ'); } return;
+  }
   if (action === 'import-trend') {
     const file = document.getElementById('trend-file')?.files?.[0]; if (!file) return notify('กรุณาเลือกไฟล์ Google Trends CSV');
-    try { const items = readTrends(await file.text()); state.trends.push(...items); state.activeTrend = items[0].id; save(); render(); notify(`นำเข้ากราฟ ${items.length} หัวข้อแล้ว`); }
+    try { const items = readTrends(await file.text()); const { added, updated } = mergeBy(state.trends, items, trendKey); state.activeTrend = state.trends.find(item => trendKey(item) === trendKey(items[0])).id; const saved = save(); render(); if (saved) notify(`นำเข้ากราฟใหม่ ${added} หัวข้อ${updated ? ` · อัปเดต ${updated}` : ''}`); }
     catch (error) { notify(error.message); } return;
   }
   if (action === 'import-offers') {
     const file = document.getElementById('offer-file')?.files?.[0]; if (!file) return notify('กรุณาเลือกไฟล์สินค้า CSV');
-    try { const { offers, skipped } = readOffers(await file.text()); state.offers.push(...offers); save(); render(); notify(`นำเข้าสินค้า ${offers.length} รายการ${skipped.length ? ` · ข้าม ${skipped.length} แถว` : ''}`); }
+    try { const { offers, skipped } = readOffers(await file.text()); const { added, updated } = mergeBy(state.offers, offers, offerKey); const saved = save(); render(); if (saved) notify(`นำเข้าสินค้า ${added} รายการ${updated ? ` · อัปเดต ${updated}` : ''}${skipped.length ? ` · ข้าม ${skipped.length} แถว` : ''}`); }
     catch (error) { notify(error.message); } return;
   }
   if (action === 'download-template') {
@@ -298,7 +335,7 @@ document.addEventListener('click', event => {
   const action = event.target.closest('[data-action]'); if (action) { event.preventDefault(); handleAction(action.dataset.action, action); }
   const trend = event.target.closest('[data-trend]'); if (trend) { state.activeTrend = trend.dataset.trend; save(); render(); }
 });
-document.addEventListener('input', event => { if (event.target.id === 'offer-search') { state.query = event.target.value; save(); const position = event.target.selectionStart; render(); const input = document.getElementById('offer-search'); input?.focus(); input?.setSelectionRange(position, position); } });
+document.addEventListener('input', event => { if (event.target.id === 'offer-search') { state.query = event.target.value; save(); const results = document.getElementById('compare-results'); if (results) results.innerHTML = compareResults(filteredOffers()); } });
 document.addEventListener('change', event => { if (event.target.id === 'platform-filter') { state.filter = event.target.value; save(); render(); } });
 document.getElementById('menu-button').addEventListener('click', () => { document.getElementById('sidebar').classList.toggle('open'); document.getElementById('scrim').classList.toggle('open'); });
 document.getElementById('scrim').addEventListener('click', () => { document.getElementById('sidebar').classList.remove('open'); document.getElementById('scrim').classList.remove('open'); });
